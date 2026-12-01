@@ -1,0 +1,9 @@
+anthropic
+groq
+supabase
+python-dotenv
+fastapi
+uvicorn
+httpx
+pytest
+tzdata

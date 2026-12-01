@@ -1,0 +1,25 @@
+# segredos: NUNCA subir pro GitHub
+.env
+.env.*
+!.env.example
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# resultados de teste com dados de conversa
+resultado_roteiro.*
+_to_delete/
+resultado_fogo.*
+resultado_fogo2.*
+.hypothesis/
+tunel.log
+conferir_meta.txt
+atualizar_webhook.txt
+Claude outputs/
+*.log
+
+# dados reais da cliente: fora do repo publico
+site/
+docs/superpowers/
+index-v3.html

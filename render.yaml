@@ -1,0 +1,43 @@
+# Deploy do assistente no Render (plano gratis). Os segredos NAO ficam aqui:
+# preencha no painel do Render (Environment) colando o conteudo do .env.
+services:
+  - type: web
+    name: assistente-doces-da-ana
+    runtime: python
+    plan: free
+    region: virginia
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn assistente.servidor:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /saude
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: NUMEROS_AUTORIZADOS
+        sync: false
+      - key: SITE_TELEFONE
+        sync: false
+      - key: SITE_URL
+        sync: false
+      - key: LIMITE_DIA
+        sync: false
+      - key: LIMITE_GLOBAL_DIA
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false

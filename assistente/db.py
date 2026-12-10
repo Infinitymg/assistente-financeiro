@@ -242,3 +242,23 @@ def marcar_mensagem_processada(wamid: str) -> bool:
         if "23505" in str(e) or "duplicate" in str(e).lower():
             return False
         raise
+
+
+# ---------- lista de compras ----------
+
+def lista_salvar(usuario_id: str, itens: list[dict]) -> list[dict]:
+    """Cada item: {nome, chave, quantidade}. Mesmo item (chave) atualiza nome e quantidade em vez de duplicar."""
+    linhas = [{"usuario_id": usuario_id, **i} for i in itens]
+    return cliente().table("fin_lista_compras").upsert(linhas, on_conflict="usuario_id,chave").execute().data
+
+
+def lista_itens(usuario_id: str) -> list[dict]:
+    return (cliente().table("fin_lista_compras").select("*").eq("usuario_id", usuario_id)
+            .order("id").execute().data)
+
+
+def lista_apagar(usuario_id: str, ids: list[int]) -> int:
+    if not ids:
+        return 0
+    r = (cliente().table("fin_lista_compras").delete().eq("usuario_id", usuario_id).in_("id", ids).execute())
+    return len(r.data or [])

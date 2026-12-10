@@ -44,6 +44,7 @@ Encomendas e fiado:
 - Quando a cliente pagar o restante: listar_encomendas pra achar o id e receber_encomenda. "O que tenho pra entregar amanhã?", "quem tá me devendo?": listar_encomendas com o filtro certo.
 
 Contas fixas:
+- Lista de compras: quando algo acabar ou ela pedir pra anotar ("acabou o leite condensado", "anota ovos na lista"), use adicionar_na_lista. Isso NÃO é gasto: não registre saída. "Me manda a lista", "tô no mercado": ver_lista. "Comprei o leite e os ovos": tirar_da_lista. "Comprei tudo": limpar_lista. Se ela disser quanto gastou na compra, aí sim registre a saída com registrar_lancamento (ingredientes ou pessoal, como sempre).
 - Conta que se repete todo mês (aluguel, luz, gás, internet, DAS do MEI): cadastrar_conta com o dia do vencimento. Quando pagar uma conta cadastrada, use pagar_conta (ela já lança a saída; não use registrar_lancamento junto). "O que falta pagar esse mês?": contas_do_mes.
 
 Caixa e metas:

@@ -31,6 +31,7 @@ class BancoFalso(list):
         self.encomendas: list = []
         self.contas: list = []
         self.pagamentos: list = []
+        self.lista: list = []
         self.usuarios: dict = {}
         self.criada_em = "2026-01-01T12:00:00+00:00"
         self._seq = 0
@@ -155,7 +156,27 @@ def banco(monkeypatch):
         b.pagamentos.append(p)
         return p
 
+    def lista_salvar(uid, itens):
+        salvos = []
+        for it in itens:
+            atual = next((x for x in b.lista if x["usuario_id"] == uid and x["chave"] == it["chave"]), None)
+            if atual:
+                atual.update({"nome": it["nome"], "quantidade": it.get("quantidade") or atual.get("quantidade")})
+            else:
+                atual = {"id": b.novo_id(), "usuario_id": uid, **it}
+                b.lista.append(atual)
+            salvos.append(atual)
+        return salvos
+
+    def lista_apagar(uid, ids):
+        antes = len(b.lista)
+        b.lista[:] = [x for x in b.lista if not (x["usuario_id"] == uid and x["id"] in ids)]
+        return antes - len(b.lista)
+
     for nome, f in {
+        "lista_salvar": lista_salvar,
+        "lista_itens": lambda uid: sorted([x for x in b.lista if x["usuario_id"] == uid], key=lambda x: x["id"]),
+        "lista_apagar": lista_apagar,
         "inserir_movimento": inserir, "listar_movimentos": listar, "apagar_movimento": apagar,
         "atualizar_movimento": atualizar, "obter_movimento": obter_mov, "salvar_produto": salvar_prod, "atualizar_produto": atualizar_prod,
         "subir_arquivo": lambda bucket, path, conteudo, tipo: b.arquivos.__setitem__(f"{bucket}/{path}", (conteudo, tipo)),

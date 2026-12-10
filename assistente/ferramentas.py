@@ -663,6 +663,96 @@ def remover_conta(ctx: Contexto, id: int, **_) -> dict:
     return {"ok": True} if db.desativar_conta(ctx.usuario_id, cid) else {"erro": "conta nao encontrada"}
 
 
+# ---------- lista de compras ----------
+
+MAX_LISTA = 80
+
+
+def _texto_lista(itens: list[dict]) -> str:
+    return "\n".join(f"☐ {i['nome']}" + (f" ({i['quantidade']})" if i.get("quantidade") else "") for i in itens)
+
+
+def adicionar_na_lista(ctx: Contexto, itens, **_) -> dict:
+    """Anota o que acabou ou precisa comprar. Item que ja esta na lista so atualiza a quantidade."""
+    if not isinstance(itens, list):
+        return {"erro": "itens deve ser uma lista"}
+    novos: dict[str, dict] = {}
+    for it in itens[:MAX_LISTA]:
+        if isinstance(it, str):
+            it = {"nome": it}
+        if not isinstance(it, dict):
+            continue
+        nome = " ".join(str(it.get("nome") or "").split())[:60].strip().lower()
+        if not nome:
+            continue
+        qtd = " ".join(str(it.get("quantidade") or "").split())[:30] or None
+        novos[_chave(nome)] = {"nome": nome, "chave": _chave(nome), "quantidade": qtd}
+    if not novos:
+        return {"erro": "nao entendi quais itens anotar"}
+    atuais = {i["chave"] for i in db.lista_itens(ctx.usuario_id)}
+    if len(atuais | set(novos)) > MAX_LISTA:
+        return {"erro": f"a lista ja tem muitos itens (maximo {MAX_LISTA}); peça pra ela riscar ou limpar antes"}
+    db.lista_salvar(ctx.usuario_id, list(novos.values()))
+    total = len(atuais | set(novos))
+    nomes = ", ".join(n["nome"] for n in novos.values())
+    return {"ok": True, "total": total, "confirmacao": f"🛒 Anotei na lista: {nomes}. Agora tem {total} "
+                                                       f"{'item' if total == 1 else 'itens'}."}
+
+
+def ver_lista(ctx: Contexto, **_) -> dict:
+    itens = [{"nome": i["nome"], "quantidade": i.get("quantidade")} for i in db.lista_itens(ctx.usuario_id)]
+    if not itens:
+        texto = "Sua lista de compras está vazia. Quando algo acabar, me fala tipo: \"anota leite condensado e ovos\"."
+    else:
+        texto = f"🛒 *Lista de compras* ({len(itens)})\n{_texto_lista(itens)}\n\nNo mercado, me fala o que comprou que eu risco."
+    return {"ok": True, "itens": itens, "confirmacao": texto, "somente_leitura": True}
+
+
+def tirar_da_lista(ctx: Contexto, itens, **_) -> dict:
+    """Risca o que comprou. Aceita parte do nome ('leite' -> 'leite condensado') se so um item bater."""
+    if isinstance(itens, str):
+        itens = [itens]
+    if not isinstance(itens, list):
+        return {"erro": "itens deve ser uma lista"}
+    lista = db.lista_itens(ctx.usuario_id)
+    tirar, tirados, ambiguos, nao_achados = set(), [], {}, []
+    for termo in itens[:MAX_LISTA]:
+        chave = _chave(str(termo or ""))
+        if not chave:
+            continue
+        exato = [i for i in lista if i["chave"] == chave]
+        achados = exato or [i for i in lista if chave in i["chave"]]
+        if len(achados) == 1:
+            if achados[0]["id"] not in tirar:
+                tirar.add(achados[0]["id"])
+                tirados.append(achados[0]["nome"])
+        elif achados:
+            ambiguos[str(termo)] = [i["nome"] for i in achados]
+        else:
+            nao_achados.append(str(termo))
+    db.lista_apagar(ctx.usuario_id, sorted(tirar))
+    resto = [i for i in lista if i["id"] not in tirar]
+    partes = []
+    if tirados:
+        partes.append("✅ Risquei: " + ", ".join(tirados) + ".")
+    if ambiguos:
+        partes.append(" ".join(f"Qual \"{t}\"? Tem {' e '.join(op)}." for t, op in ambiguos.items()))
+    if nao_achados:
+        partes.append("Não estava na lista: " + ", ".join(nao_achados) + ".")
+    if tirados and not resto:
+        partes.append("Tudo comprado, lista zerada 🎉")
+    elif tirados:
+        partes.append(f"Falta: {', '.join(i['nome'] for i in resto)}.")
+    return {"ok": True, "tirados": tirados, "ambiguos": ambiguos, "nao_achados": nao_achados,
+            "confirmacao": " ".join(partes) or "Não achei nada pra riscar."}
+
+
+def limpar_lista(ctx: Contexto, **_) -> dict:
+    ids = [i["id"] for i in db.lista_itens(ctx.usuario_id)]
+    n = db.lista_apagar(ctx.usuario_id, ids)
+    return {"ok": True, "apagados": n, "confirmacao": "🧹 Lista de compras limpa." if ids else "A lista já estava vazia."}
+
+
 # ---------- produtos, preco e ficha tecnica ----------
 
 def _produto_item(p: dict) -> dict:
@@ -1183,7 +1273,8 @@ FUNCOES = {f.__name__: f for f in (
     registrar_encomenda, listar_encomendas, receber_encomenda, cancelar_encomenda,
     cadastrar_conta, contas_do_mes, pagar_conta, remover_conta,
     salvar_produto, salvar_precos, registrar_venda, listar_produtos, sugerir_preco,
-    mostrar_no_site, ver_site, foto_do_produto, lucro_dos_produtos, custo_unitario, custo_receita, atualizar_ingrediente)}
+    mostrar_no_site, ver_site, foto_do_produto, lucro_dos_produtos, custo_unitario, custo_receita, atualizar_ingrediente,
+    adicionar_na_lista, ver_lista, tirar_da_lista, limpar_lista)}
 
 FALTA_PERGUNTAR = {"type": "string", "description": "Pergunta curta, se faltou algo na mensagem (ex.: valor de outro item)"}
 
@@ -1366,6 +1457,23 @@ SCHEMAS = [
     {"name": "lucro_dos_produtos",
      "description": "Quanto ela lucra em cada produto (do maior pro menor) e quais ainda estao sem custo. Use pra "
                     "'quanto eu lucro em cada doce?', 'qual doce da mais lucro?'.",
+     "input_schema": _obj({})},
+    {"name": "adicionar_na_lista",
+     "description": "Lista de compras: anota o que acabou ou precisa comprar ('acabou o leite condensado', 'anota ovos e "
+                    "farinha'). NAO e gasto: nao registra saida. Passe cada item separado; quantidade so se ela disser.",
+     "input_schema": _obj({"itens": {"type": "array", "items": {"type": "object", "properties": {
+         "nome": {"type": "string", "description": "Ex.: leite condensado"},
+         "quantidade": {"type": "string", "description": "Como ela falou. Ex.: 6 latas, 2 kg"}},
+         "required": ["nome"]}}}, ["itens"])},
+    {"name": "ver_lista",
+     "description": "Mostra a lista de compras ('me manda a lista', 'o que tenho que comprar?', 'to no mercado').",
+     "input_schema": _obj({})},
+    {"name": "tirar_da_lista",
+     "description": "Risca da lista o que ela comprou ou nao precisa mais ('comprei o leite e os ovos'). Passe os nomes "
+                    "como ela falou. Se ela disser que comprou TUDO, use limpar_lista.",
+     "input_schema": _obj({"itens": {"type": "array", "items": {"type": "string"}}}, ["itens"])},
+    {"name": "limpar_lista",
+     "description": "Apaga a lista de compras inteira ('comprei tudo', 'zera a lista').",
      "input_schema": _obj({})},
     {"name": "atualizar_ingrediente",
      "description": "O preco de um ingrediente mudou (ex.: leite condensado subiu pra 8,50): recalcula o custo e a "

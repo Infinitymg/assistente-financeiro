@@ -237,6 +237,8 @@ GRUPOS = {
     "precos": (re.compile(r"nota/cupom|pre[cç]o|cust|margem|lucr|receita|ingredi|rend|produt|cobr|ficha|subiu|aument|\bkg\b|\d\s?g\b|"
                           r"\bml\b|lata|pacote|caixa de|unidade|ifood|tabela|card[aá]pio", re.I),
                {"salvar_produto", "salvar_precos", "listar_produtos", "lucro_dos_produtos", "sugerir_preco", "custo_unitario", "custo_receita", "atualizar_ingrediente"}),
+    "lista": (re.compile(r"\blista\b|mercado|comprar|compra[sr]?\b|comprei|acab(ou|aram)|anot[ae]|faltando|risca|supermercado|atacad", re.I),
+              {"adicionar_na_lista", "ver_lista", "tirar_da_lista", "limpar_lista"}),
 }
 
 

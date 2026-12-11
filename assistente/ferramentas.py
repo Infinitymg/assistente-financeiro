@@ -7,7 +7,7 @@ import calendar
 import logging
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -32,6 +32,8 @@ class Contexto:
     primeira_conversa: bool = False
     nome: str | None = None
     avisos_recentes: list | None = None
+    extras_padrao: float | None = None  # % de gastos extras que ela sempre usa na ficha (guardado no banco)
+    registros: list = field(default_factory=list)  # o que foi anotado nesta mensagem (pra nao anotar repetido)
 
 
 # ---------- ajudantes ----------
@@ -380,7 +382,8 @@ def resumo(ctx: Contexto, periodo: str = "mes", data_inicio: str | None = None, 
 
 # ---------- meta e nome ----------
 
-def configurar(ctx: Contexto, nome: str | None = None, meta_mensal_reais=None, avisos=None, **_) -> dict:
+def configurar(ctx: Contexto, nome: str | None = None, meta_mensal_reais=None, avisos=None,
+               extras_padrao_percentual=None, **_) -> dict:
     """Guarda o nome dela (pra chamar pelo nome) e/ou a meta de vendas do mes."""
     campos: dict = {}
     if nome and nome.strip():
@@ -398,6 +401,14 @@ def configurar(ctx: Contexto, nome: str | None = None, meta_mensal_reais=None, a
                 return {"erro": "valor da meta invalido"}
     if avisos is not None and avisos != "":
         campos["avisos_ativos"] = avisos not in (False, "false", "nao", "não", 0, "0")
+    if extras_padrao_percentual not in (None, ""):
+        try:
+            v = float(extras_padrao_percentual)
+        except (ValueError, TypeError):
+            return {"erro": "percentual de gastos extras invalido"}
+        if not 0 <= v <= 100:
+            return {"erro": "percentual de gastos extras fora do normal"}
+        campos["extras_padrao_pct"] = v or None  # 0 tira o padrao
     if not campos:
         return {"erro": "diga o nome, a meta do mes ou se quer os avisos"}
     u = db.atualizar_usuario(ctx.usuario_id, campos)
@@ -408,6 +419,10 @@ def configurar(ctx: Contexto, nome: str | None = None, meta_mensal_reais=None, a
     if "meta_mensal_centavos" in campos:
         meta = u.get("meta_mensal_centavos")
         partes.append(f"meta do mês: *{reais(meta)}* em vendas" if meta else "meta do mês removida")
+    if "extras_padrao_pct" in campos:
+        ctx.extras_padrao = campos["extras_padrao_pct"]
+        partes.append(f"nas fichas técnicas entra {pct(campos['extras_padrao_pct'])} de gastos extras sozinho"
+                      if campos["extras_padrao_pct"] else "as fichas técnicas não levam mais gastos extras sozinhas")
     if "avisos_ativos" in campos:
         partes.append("vou te mandar os lembretes (encomenda e conta de amanhã, resumo do domingo)"
                       if campos["avisos_ativos"] else "não mando mais lembretes automáticos")
@@ -1099,7 +1114,7 @@ def _num(x: float) -> str:
 
 
 def custo_receita(ctx: Contexto, ingredientes: list, rendimento, embalagem_por_unidade_reais=0,
-                  extras_percentual=0, salvar_como: str | None = None, preco_venda_reais=None, caixas=None,
+                  extras_percentual=None, salvar_como: str | None = None, preco_venda_reais=None, caixas=None,
                   mao_de_obra_por_hora_reais=None, horas=None, mao_de_obra_por_unidade_reais=None,
                   mao_de_obra_percentual=None, embalagem_total_reais=None, **_) -> dict:
     """Ficha tecnica: custo real de cada unidade a partir do preco de cada ingrediente e de quanto vai na receita."""
@@ -1124,7 +1139,8 @@ def custo_receita(ctx: Contexto, ingredientes: list, rendimento, embalagem_por_u
     try:
         rend = float(rendimento)
         embalagem = para_centavos(embalagem_por_unidade_reais) if embalagem_por_unidade_reais not in (None, "", 0) else 0
-        extras = float(extras_percentual or 0)
+        usou_padrao = extras_percentual in (None, "") and bool(ctx.extras_padrao)
+        extras = float(ctx.extras_padrao if usou_padrao else (extras_percentual or 0))
         embalagem_total = para_centavos(embalagem_total_reais) if embalagem_total_reais not in (None, "", 0) else 0
     except (ValueError, TypeError):
         return {"erro": "rendimento, embalagem ou extras invalidos"}
@@ -1143,6 +1159,13 @@ def custo_receita(ctx: Contexto, ingredientes: list, rendimento, embalagem_por_u
     if mao:
         receita["mao_obra"] = mao
     c = _calcular_receita(receita)
+    guardou_padrao = False
+    if extras and not usou_padrao and not ctx.extras_padrao:  # primeira vez que ela fala: vira o padrao dela
+        try:
+            db.atualizar_usuario(ctx.usuario_id, {"extras_padrao_pct": extras})
+            guardou_padrao = True  # (o ctx nao muda: o padrao vale a partir da proxima mensagem)
+        except Exception:
+            log.exception("falha ao guardar o padrao de gastos extras")
     r = {
         "custo_por_ingrediente": [{"ingrediente": n, "custo": reais(round(v))} for n, v in
                                   sorted(c["custos"], key=lambda x: x[1], reverse=True)],
@@ -1176,10 +1199,14 @@ def custo_receita(ctx: Contexto, ingredientes: list, rendimento, embalagem_por_u
     nome_ficha = (salvar_como or "").strip()[:80]
     linhas = [f"*Ficha técnica{': ' + nome_ficha if nome_ficha else ''}* (rende {rend:g})"]
     for i, (_, custo_i) in zip(lista, c["custos"]):
-        linhas.append(f"- {i['nome']}: pacote {reais(i['preco_pacote_centavos'])} ({i['tamanho_pacote']:g}), "
-                      f"usa {i['quantidade_usada']:g} = {reais(round(custo_i))}")
+        if i["tamanho_pacote"] == i["quantidade_usada"]:  # ela ja deu o custo do que usou: so o valor
+            linhas.append(f"- {i['nome']}: {reais(round(custo_i))}")
+        else:
+            linhas.append(f"- {i['nome']}: pacote {reais(i['preco_pacote_centavos'])} ({i['tamanho_pacote']:g}), "
+                          f"usa {i['quantidade_usada']:g} = {reais(round(custo_i))}")
     if extras:
-        linhas.append(f"- gás/energia ({pct(extras)}): {reais(round(c['extras']))}")
+        linhas.append(f"- gás/energia ({pct(extras)}{', seu padrão' if usou_padrao else ''}): "
+                      f"{reais(round(c['extras']))}")
     linhas.append(f"Receita inteira: {reais(round(c['ingredientes'] + c['extras']))}, rende {rend:g}")
     completo = bool(c["caixas"] or mao)
     if completo:  # custo real, parte por parte (pra ela ver de onde sai cada centavo)
@@ -1214,6 +1241,9 @@ def custo_receita(ctx: Contexto, ingredientes: list, rendimento, embalagem_por_u
         linhas.append("Salvei. Confere os preços acima: se algum estiver errado, me fala que eu corrijo.")
     else:
         linhas.append("Confere os preços acima. Quer que eu salve esse produto?")
+    if guardou_padrao:
+        linhas.append(f"Guardei {pct(extras)} de gastos extras como seu padrão: nas próximas fichas já entra sozinho "
+                      f"(se quiser outro, é só falar).")
     r["ok"] = True
     r["confirmacao"] = "\n".join(linhas)
     return r
@@ -1334,7 +1364,9 @@ SCHEMAS = [
      "description": "Guarda o nome dela, a meta de vendas do mes (meta 0 tira a meta) e/ou liga/desliga os avisos "
                     "automaticos (lembrete de encomenda e conta de amanha, resumo da semana no domingo).",
      "input_schema": _obj({"nome": {"type": "string"}, "meta_mensal_reais": {"type": "number"},
-                           "avisos": {"type": "boolean", "description": "false = parar os lembretes automaticos"}},
+                           "avisos": {"type": "boolean", "description": "false = parar os lembretes automaticos"},
+                           "extras_padrao_percentual": {"type": "number", "description":
+                               "% de gastos extras (gas, agua, energia) que entra sozinho em toda ficha tecnica; 0 tira"}},
                           perguntar=True)},
     {"name": "registrar_encomenda",
      "description": "Encomenda com entrega futura (com ou sem sinal) ou venda fiado (cliente vai pagar depois). O sinal "
@@ -1484,6 +1516,10 @@ SCHEMAS = [
 ]
 
 
+REGISTRADORES = {"registrar_lancamento", "registrar_venda", "registrar_encomenda", "receber_encomenda",
+                 "pagar_conta"}  # anotacoes que nao podem entrar duas vezes por mensagem repetida
+
+
 def executar(nome: str, args: dict, ctx: Contexto) -> dict:
     funcao = FUNCOES.get(nome)
     if not funcao:
@@ -1493,7 +1529,10 @@ def executar(nome: str, args: dict, ctx: Contexto) -> dict:
     # a IA pode mandar numero onde era texto, lista onde era numero...: vira erro pra ela corrigir, nunca derruba
     args = {k: v for k, v in args.items() if isinstance(k, str) and not k.startswith("_")}
     try:
-        return funcao(ctx, **args)
+        saida = funcao(ctx, **args)
+        if nome in REGISTRADORES and isinstance(saida, dict) and "erro" not in saida:
+            ctx.registros.append(nome)
+        return saida
     except (TypeError, AttributeError, ValueError, KeyError, OverflowError, ArithmeticError) as e:
         log.warning("argumentos ruins em %s: %s", nome, str(e)[:200])
         faltam = re.findall(r"'(\w+)'", str(e)) if isinstance(e, TypeError) and "missing" in str(e) else []

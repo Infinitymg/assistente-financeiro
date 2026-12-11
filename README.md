@@ -16,6 +16,8 @@ Supabase. It was designed for, and is tested with, a real home bakery.
 - **Fixed bills:** rent, electricity, tax with due dates. "what's left to pay this month?"
 - **Monthly goal:** how much is left and how much to sell per day, compared with the same period last month
 - **Recipe costing:** real cost per unit from each ingredient. When an ingredient price changes, every product using it is recalculated
+- **Remembers her extras:** the first time she adds a % for gas/water/energy to a recipe it becomes her default, so every next recipe already includes it
+- **No double entries:** the same sale sent twice within 5 minutes (the server was slow to wake up) is logged once
 - **Search:** "how much did I spend on condensed milk?"
 - **Photos and audio:** voice notes are transcribed (Groq), images are read by Claude vision
 - Automatic reminders for orders and bills due tomorrow, plus a weekly summary

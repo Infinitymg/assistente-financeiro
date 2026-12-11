@@ -427,7 +427,7 @@ def test_ficha_tecnica_mostra_os_precos_usados(banco):
     r = ex("custo_receita", ingredientes=BRIGADEIRO, rendimento=25, embalagem_por_unidade_reais=0.15,
            salvar_como="brigadeiro gourmet", preco_venda_reais=2.5)
     txt = r["confirmacao"]
-    assert "- leite condensado: pacote R$ 7,00 (395), usa 395 = R$ 7,00" in txt
+    assert "- leite condensado: R$ 7,00" in txt  # ela deu o custo do que usou: so o valor
     assert "Custo por unidade: *R$ 0,52* (R$ 0,37 de receita + R$ 0,15 de embalagem)" in txt
     assert "margem 79,2%" in txt and "Confere os preços" in txt
     assert agente.resposta_valida(txt)

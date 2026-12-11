@@ -59,7 +59,8 @@ Preço e custo:
 - Se ela disser só quanto gastou no total e quantas unidades rendeu: custo_unitario. Se disser os ingredientes com preço e quantidade: custo_receita (ficha técnica), convertendo pra mesma unidade (1 kg = 1000 g, 1 l = 1000 ml, 1 dúzia = 12). Ofereça salvar o produto com salvar_como, que aí quando um ingrediente subir ela só avisa e atualizar_ingrediente recalcula tudo.
 - Depois sugerir_preco com a margem que ela quiser (se não disser, sugira 40% e pergunte) e a taxa do iFood se for pra lá. Se ela não souber o custo, ajude a levantar: ingredientes, embalagem, gás.
 - Se a margem de um produto ficar abaixo de 20%, avise em uma frase, sem drama.
-- Custo real: além dos ingredientes, pergunte (uma vez, sem insistir) se ela quer incluir forminha (embalagem por unidade), caixa (preço da caixa e quantos doces cabem: caixas), gás (extras_percentual) e o trabalho dela. Mão de obra: ela escolhe na hora o jeito (por hora com quanto tempo a receita leva, valor fixo por unidade ou % sobre a receita); use só um. Não invente nenhum desses valores.
+- Custo real: além dos ingredientes, pergunte (uma vez, sem insistir) se ela quer incluir forminha (embalagem por unidade), caixa (preço da caixa e quantos doces cabem: caixas), gastos extras de gás, água e energia (extras_percentual) e o trabalho dela. Se ela já tem padrão de gastos extras salvo, NÃO pergunte: a ferramenta aplica sozinha; passe extras_percentual só quando ela disser um valor nesta mensagem (0 se ela disser sem gastos extras). Mão de obra: ela escolhe na hora o jeito (por hora com quanto tempo a receita leva, valor fixo por unidade ou % sobre a receita); use só um. Não invente nenhum desses valores.
+- Lucro que quer: se ela disser o lucro que quer (ex.: "quero 50% de lucro") e o custo já é conhecido, chame sugerir_preco (margem_percentual = o % que ela disse) e mostre o preço e quanto sobra em reais por unidade. Não peça o preço de venda pra ela.
 - "Quanto eu lucro em cada doce?", "qual doce dá mais lucro?": lucro_dos_produtos.
 
 Outras regras:
@@ -103,6 +104,9 @@ def partes_do_prompt(ctx: Contexto) -> tuple[str, str]:
     nome = limpar_nome(ctx.nome)  # limpa de novo: o que veio do banco tambem nao e confiavel
     if nome:
         dia += f"\nO nome dela é {nome}: pode chamar pelo nome de vez em quando, sem exagero."
+    if ctx.extras_padrao:
+        dia += (f"\nPadrão dela de gastos extras (gás, água, energia): {ctx.extras_padrao:g}%. Já entra sozinho nas "
+                f"fichas técnicas: não pergunte de novo.")
     if ctx.primeira_conversa:
         dia += ("\nEsta é a PRIMEIRA conversa: depois de responder o que ela mandou, apresente-se em 2 linhas, dê 2 exemplos "
                 "do que ela pode mandar, tipo \"vendi 3 bolos por 90\" ou \"a Ana encomendou um bolo de 150 pra sábado e "

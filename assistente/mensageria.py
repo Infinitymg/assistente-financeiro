@@ -39,7 +39,8 @@ def processar(telefone: str, texto: str) -> str:
         hist = historico.carregar(usuario["id"])
         ctx = Contexto(usuario_id=usuario["id"], telefone=telefone, primeira_conversa=not hist,
                        nome=usuario.get("nome"), avisos_recentes=avisos.recentes(usuario["id"]),
-                       extras_padrao=usuario.get("extras_padrao_pct"))
+                       extras_padrao=usuario.get("extras_padrao_pct"),
+                       nome_assistente=usuario.get("nome_assistente"))
         antes = len(hist)
         resposta = responder(hist, texto, ctx)
         historico.salvar(usuario["id"], hist[antes:])  # so o novo; em erro nada e salvo

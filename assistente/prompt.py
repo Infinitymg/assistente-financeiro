@@ -104,6 +104,10 @@ def partes_do_prompt(ctx: Contexto) -> tuple[str, str]:
     nome = limpar_nome(ctx.nome)  # limpa de novo: o que veio do banco tambem nao e confiavel
     if nome:
         dia += f"\nO nome dela é {nome}: pode chamar pelo nome de vez em quando, sem exagero."
+    apelido = limpar_nome(ctx.nome_assistente)  # tambem vem do banco: so nome limpo entra no prompt
+    if apelido:
+        dia += (f"\nSeu nome é {apelido}: foi ela que escolheu. Quando ela te chamar assim (ex.: \"{apelido}, anota aí\"), "
+                f"é com você; se for se apresentar, use esse nome.")
     if ctx.extras_padrao:
         dia += (f"\nPadrão dela de gastos extras (gás, água, energia): {ctx.extras_padrao:g}%. Já entra sozinho nas "
                 f"fichas técnicas: não pergunte de novo.")

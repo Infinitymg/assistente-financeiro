@@ -33,6 +33,7 @@ class Contexto:
     nome: str | None = None
     avisos_recentes: list | None = None
     extras_padrao: float | None = None  # % de gastos extras que ela sempre usa na ficha (guardado no banco)
+    nome_assistente: str | None = None  # nome que ela deu pro assistente (a Ana chama o dela de Juquinha)
     registros: list = field(default_factory=list)  # o que foi anotado nesta mensagem (pra nao anotar repetido)
 
 

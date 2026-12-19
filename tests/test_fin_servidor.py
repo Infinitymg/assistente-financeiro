@@ -200,3 +200,22 @@ def test_foto_que_nao_da_pra_ler_avisa(foto, monkeypatch):
 
 def test_aviso_de_tipo_nao_suportado_menciona_foto():
     assert "foto" in servidor.SO_TEXTO
+
+
+def _corpo_nao_suportado(wamid, subtipo):
+    # fotos mandadas juntas (album): a Meta avisa o album como "unsupported" e manda cada foto separada (19/12)
+    msg = {"from": ANA, "id": wamid, "type": "unsupported", "unsupported": {"type": subtipo},
+           "errors": [{"code": 131051, "title": "Message type unknown"}]}
+    return {"entry": [{"changes": [{"value": {"metadata": {"phone_number_id": "1234567890"}, "messages": [msg]}}]}]}
+
+
+def test_aviso_de_album_nao_recebe_resposta(amb):
+    client, enviados, chamadas = amb
+    postar(client, _corpo_nao_suportado("alb1", "album"))
+    assert enviados == [] and chamadas == []
+
+
+def test_outro_tipo_nao_suportado_continua_avisando(amb):
+    client, enviados, _ = amb
+    postar(client, _corpo_nao_suportado("u2", "poll_creation"))
+    assert [e[2] for e in enviados] == [servidor.SO_TEXTO]

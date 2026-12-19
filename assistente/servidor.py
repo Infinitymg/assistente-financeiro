@@ -64,6 +64,7 @@ def extrair_mensagens(payload: dict) -> list[dict]:
                     "texto": txt(obj(m.get("text")).get("body")),
                     "midia_id": txt(obj(m.get("audio")).get("id")) or txt(obj(m.get("image")).get("id")),
                     "legenda": txt(obj(m.get("image")).get("caption")),
+                    "subtipo": txt(obj(m.get("unsupported")).get("type")),
                 })
     return saida
 
@@ -120,6 +121,8 @@ def tratar_mensagem(msg: dict) -> None:
     try:
         if not (msg["wamid"] and msg["telefone"] and msg["phone_number_id"]):
             return
+        if msg["tipo"] == "unsupported" and msg.get("subtipo") == "album":
+            return  # fotos mandadas juntas: a Meta so avisa o album (sem conteudo); cada foto chega separada e e lida
         pid = str(msg["phone_number_id"])
         # o id vai na URL da resposta: so digitos; e, se configurado, so o numero do assistente
         fixo = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
